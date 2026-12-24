@@ -58,6 +58,7 @@ body>#cfg{transform:translate(-50%,-50%) scale(var(--z,1))}
 <label>Resolution <select id="res"><option value="0">Native</option><option value="1">100%</option><option value="0.75">75%</option><option value="0.5">50%</option><option value="0.35">35%</option></select></label>
 <label>Target FPS <select id="fps"><option value="0">Max</option><option value="60">60</option><option value="45">45</option><option value="30">30</option></select></label>
 <label>Server proxy <input type="checkbox" id="proxy"></label>
+<button id="fsMenu" type="button">⛶ Fullscreen</button>
 <button id="close">Close (`)</button>
 </div>
 <div class="bar"><i id="fill"></i></div>
@@ -77,7 +78,7 @@ const FILES = {
   "wasm.unityweb.part00": 11072277,
   "data.unityweb.part00": 15728640,
   "data.unityweb.part01": 15728640,
-  "data.unityweb.part02": 11657807
+  "data.unityweb.part02": 12725565,
 };
 const $ = id => document.getElementById(id);
 const load = $("load");
@@ -87,7 +88,7 @@ const start = performance.now();
 let got = 0;
 
 // Change this whenever you update the game files, so players get the new ones
-const VERSION = "2.2.1.0";
+const VERSION = "2.2.1.0-ported";
 // ---- Server proxy ----
 const PROXY = "https://bold-frost-e4c1.dominumnetwork.workers.dev/";
 const PROXY_SET = !PROXY.includes("YOUR-");
@@ -287,30 +288,72 @@ function script(src) {
 <style>
 canvas{touch-action:none}
 #touch,#tog{display:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-#touch div,#tog{position:fixed;z-index:5;display:flex;align-items:center;justify-content:center;box-sizing:border-box;border:2px solid #fff8;background:#0006;color:#fff;font:bold 13px sans-serif;border-radius:50%;touch-action:none}
-#touch .on{background:#fff7}
-#touch #pad{left:calc(16px + env(safe-area-inset-left,0px));bottom:16px;width:150px;height:150px;font-size:40px}
-#touch [data-k]{right:calc(var(--x)*1px + env(safe-area-inset-right,0px));bottom:calc(var(--y)*1px);width:68px;height:68px}
-#touch .top{width:44px;height:44px;bottom:auto;top:8px}
-#tog{display:none;left:8px;top:8px;width:44px;height:44px}
+#touch div{position:fixed;z-index:5;touch-action:none;background-size:100% 100%;image-rendering:pixelated;opacity:.85}
+#touch .btn{width:17.5vmin;height:17.5vmin;right:calc(var(--r)*1vmin - 8.75vmin + env(safe-area-inset-right,0px));bottom:calc(var(--b)*1vmin - 8.75vmin)}
+#touch #pause{right:auto;bottom:auto;left:calc(50% - 8.75vmin);top:15vmin}
+#touch #zone{left:0;bottom:0;width:65vmin;height:58vmin;opacity:1}
+#touch #knob{left:calc(19vmin + env(safe-area-inset-left,0px));bottom:10vmin;width:26vmin;height:26vmin;pointer-events:none}
+#touch #item{right:1vmin;bottom:1vmin;width:13vmin;height:13vmin}
+#touch .on{filter:brightness(.6)}
+#tog,#gear,#fs{position:fixed;z-index:6;right:8px;left:auto;width:36px;height:36px;padding:0;border-radius:50%;border:2px solid #fff8;background:#0006;color:#fff;font-size:17px;opacity:.6}
+#fs{top:26%}
+#tog{top:calc(26% + 44px)}
+#gear{top:calc(26% + 88px)}
+#load ~ #fs{display:none}
 </style>
 <div id="touch">
-<div id="pad">✛</div>
-<div data-k="Space" style="--x:16;--y:40">JUMP</div>
-<div data-k="ShiftLeft" style="--x:96;--y:16">RUN</div>
-<div data-k="KeyE" style="--x:40;--y:120">POWER</div>
-<div data-k="KeyQ" style="--x:120;--y:96">ITEM</div>
-<div class="top" data-k="Escape" style="--x:8">II</div>
-<div class="top" data-k="KeyT" style="--x:60">T</div>
+<div id="zone"></div>
+<div id="knob"></div>
+<div class="btn" id="pause" data-k="Escape" data-art="="></div>
+<div class="btn" data-k="Space" data-art="A" style="--r:45;--b:27"></div>
+<div class="btn" data-k="ShiftLeft KeyE" data-art="B" style="--r:25;--b:18"></div>
+<div class="btn" data-k="KeyT" data-art="T" style="--r:25.5;--b:39"></div>
+<div id="item" data-k="KeyQ"></div>
 </div>
 <button id="tog">🎮</button>
+<button id="fs" title="Fullscreen">⛶</button>
 <script>
 (() => {
+  // ---- Fullscreen ----
+  const root = document.documentElement;
+  const enter = root.requestFullscreen || root.webkitRequestFullscreen;
+  function fullscreen() {
+    if (document.fullscreenElement || document.webkitFullscreenElement)
+      (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else enter.call(root)?.then(() => screen.orientation?.lock?.("landscape").catch(() => {}), () => {});
+  }
+  document.querySelectorAll("#fs, #fsMenu").forEach(b => {
+    if (enter) b.onclick = () => { fullscreen(); document.getElementById("unity-canvas").focus(); };
+    else b.style.display = "none"; // e.g. iPhone Safari
+  });
+
+  // ---- Touch controls ----
   if (!navigator.maxTouchPoints && !location.search.includes("touch")) return;
-  const box = document.getElementById("touch"), tog = document.getElementById("tog");
-  const canvas = document.getElementById("unity-canvas");
-  box.style.display = "block";
-  tog.style.display = "flex";
+  const $ = id => document.getElementById(id);
+  const box = $("touch"), tog = $("tog"), knob = $("knob"), canvas = $("unity-canvas");
+  box.style.display = tog.style.display = "block";
+
+  // pixel-art round buttons, drawn here so no image files are needed
+  const GLYPHS = {
+    A: ["01110","10001","10001","11111","10001","10001","10001"],
+    B: ["11110","10001","10001","11110","10001","10001","11110"],
+    T: ["11111","00100","00100","00100","00100","00100","00100"],
+    "=": ["00000","11111","00000","00000","11111","00000","00000"]
+  };
+  function art(letter) {
+    const c = document.createElement("canvas"), g = c.getContext("2d");
+    c.width = c.height = 13;
+    const inside = (x, y, r) => Math.hypot(x - 6, y - 6) <= r;
+    for (let x = 0; x < 13; x++)
+      for (let y = 0; y < 13; y++)
+        if (inside(x, y, 6.5)) { g.fillStyle = inside(x, y, 5.3) ? "#fff" : "#000"; g.fillRect(x, y, 1, 1); }
+    g.fillStyle = "#000";
+    GLYPHS[letter]?.forEach((row, y) => [...row].forEach((p, x) => p === "1" && g.fillRect(x + 4, y + 3, 1, 1)));
+    return "url(" + c.toDataURL() + ")";
+  }
+  box.querySelectorAll("[data-art]").forEach(b => b.style.backgroundImage = art(b.dataset.art));
+  knob.style.backgroundImage = art("");
+
   const KEYS = { KeyW:["w",87], KeyA:["a",65], KeyS:["s",83], KeyD:["d",68], KeyE:["e",69],
     KeyQ:["q",81], KeyT:["t",84], Space:[" ",32], ShiftLeft:["Shift",16], Escape:["Escape",27] };
   let held = new Set();
@@ -322,34 +365,40 @@ canvas{touch-action:none}
   }
   function update() {
     const next = new Set();
+    let move = "";
     for (const p of points.values()) {
-      if (p.pad) {
-        const r = document.getElementById("pad").getBoundingClientRect();
-        const x = (p.x - r.left) / r.width - .5, y = (p.y - r.top) / r.height - .5;
-        if (x < -.13) next.add("KeyA");
-        if (x > .13) next.add("KeyD");
-        if (y < -.2) next.add("KeyW");
-        if (y > .2) next.add("KeyS");
+      if (p.stick) {
+        const size = knob.offsetWidth, r = $("zone").getBoundingClientRect();
+        const cx = knob.offsetLeft + size / 2, cy = innerHeight - size / 2 - parseFloat(getComputedStyle(knob).bottom);
+        let dx = p.x - cx, dy = p.y - cy;
+        const max = size * .45, k = Math.min(1, max / (Math.hypot(dx, dy) || 1));
+        dx *= k; dy *= k;
+        move = "translate(" + dx + "px," + dy + "px)";
+        if (dx < -max * .3) next.add("KeyA");
+        if (dx > max * .3) next.add("KeyD");
+        if (dy < -max * .6) next.add("KeyW");
+        if (dy > max * .6) next.add("KeyS");
       } else {
         const k = document.elementFromPoint(p.x, p.y)?.dataset.k;
-        if (k) next.add(k);
+        if (k) k.split(" ").forEach(c => next.add(c));
       }
     }
-    if (next.size === held.size && [...next].every(k => held.has(k))) return;
+    knob.style.transform = move;
     held.forEach(k => next.has(k) || send("keyup", k));
     next.forEach(k => held.has(k) || send("keydown", k));
     held = next;
-    box.querySelectorAll("[data-k]").forEach(b => b.classList.toggle("on", held.has(b.dataset.k)));
+    box.querySelectorAll("[data-k]").forEach(b => b.classList.toggle("on", b.dataset.k.split(" ").every(c => held.has(c))));
   }
-  const set = e => { points.set(e.pointerId, { x: e.clientX, y: e.clientY, pad: points.get(e.pointerId)?.pad ?? e.target.id === "pad" }); update(); };
+  const set = e => { points.set(e.pointerId, { x: e.clientX, y: e.clientY, stick: points.get(e.pointerId)?.stick ?? e.target.id === "zone" }); update(); };
   const drop = e => { if (points.delete(e.pointerId)) update(); };
+  const reset = () => { points.clear(); update(); };
   box.addEventListener("pointerdown", e => { e.preventDefault(); canvas.focus(); e.target.releasePointerCapture(e.pointerId); set(e); });
   addEventListener("pointermove", e => points.has(e.pointerId) && set(e));
   addEventListener("pointerup", drop);
   addEventListener("pointercancel", drop);
-  addEventListener("blur", () => { points.clear(); update(); });
+  addEventListener("blur", reset);
   box.addEventListener("contextmenu", e => e.preventDefault());
-  tog.onclick = () => { points.clear(); update(); box.style.display = box.style.display === "none" ? "block" : "none"; };
+  tog.onclick = () => { reset(); box.style.display = box.style.display === "none" ? "block" : "none"; };
 })();
 </script>
 <script>
